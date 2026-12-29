@@ -1,0 +1,113 @@
+name: Update product version
+
+# Raises the product version on develop after a release or hotfix is merged into main.
+# See the "Product version" section of .harness/branching.md.
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-develop-version
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update version
+    if: >-
+      github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.head_ref, 'release/v') || startsWith(github.head_ref, 'hotfix/'))
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HEAD_REF: ${{ github.head_ref }}
+      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+    steps:
+      - name: Check out develop
+        uses: actions/checkout@v5
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - name: Calculate the version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          semver='^v[0-9]+\.[0-9]+\.[0-9]+$'
+
+          if [[ "$HEAD_REF" == release/* ]]; then
+            # A release moves develop to the next MINOR.
+            released="${HEAD_REF#release/}"
+            if [[ ! "$released" =~ $semver ]]; then
+              echo "::error::Invalid release branch name: $HEAD_REF"
+              exit 1
+            fi
+            IFS=. read -r major minor _ <<<"${released#v}"
+            target="$major.$((10#$minor + 1)).0"
+          else
+            # A hotfix brings its PATCH to develop. Its tag may not have been created yet.
+            tag="$(git tag --points-at "$MERGE_SHA" | grep -E "$semver" | sort -V | tail -n 1 || true)"
+            if [[ -n "$tag" ]]; then
+              target="${tag#v}"
+            else
+              latest="$(git tag --list | grep -E "$semver" | sort -V | tail -n 1 || true)"
+              if [[ -z "$latest" ]]; then
+                echo "::error::There is no version tag to calculate the hotfix version from."
+                exit 1
+              fi
+              IFS=. read -r major minor patch <<<"${latest#v}"
+              target="$major.$minor.$((10#$patch + 1))"
+            fi
+          fi
+
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+
+      - name: Update the files, open the pull request and complete it
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.target }}
+        run: |
+          set -euo pipefail
+
+          python3 .github/scripts/update_version.py "$VERSION"
+          if git diff --quiet; then
+            echo "No version file is older than $VERSION. Nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          branch="chore/update-version-${VERSION//./-}"
+          title="chore: update version to $VERSION"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit --all --message "$title"
+          # The branch belongs to this workflow, so a previous failed run can be overwritten.
+          git push --force origin "$branch"
+
+          url="$(gh pr list --head "$branch" --base develop --state open --json url --jq '.[0].url // empty')"
+          if [[ -z "$url" ]]; then
+            url="$(gh pr create --base develop --head "$branch" --title "$title" \
+              --body "Raises the product version after merging \`$HEAD_REF\` into \`main\`.")"
+          fi
+          echo "Pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+
+          # The rules of develop may need some minutes to be satisfied.
+          for attempt in $(seq 1 30); do
+            if gh pr merge "$url" --merge; then
+              # The repository may have already deleted the branch.
+              git push origin --delete "$branch" || true
+              exit 0
+            fi
+            echo "Attempt $attempt failed. Retrying in 30 seconds."
+            sleep 30
+          done
+          echo "::error::The pull request could not be completed. Complete it manually: $url"
+          exit 1
