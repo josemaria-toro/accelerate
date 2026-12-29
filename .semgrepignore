@@ -1,0 +1,11 @@
+# Rule test cases
+.semgrep/rules/
+# Local indexes, dependencies and build artifacts
+.codegraph/
+*.scip
+node_modules/
+.venv/
+bin/
+obj/
+dist/
+build/
