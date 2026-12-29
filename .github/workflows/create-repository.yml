@@ -1,0 +1,195 @@
+name: Create repository from template
+
+# Creates a copy of this repository: branches, settings, security and rulesets.
+# The configuration is read from this repository at run time, so it is not duplicated here.
+#
+# Requires the REPO_ADMIN_TOKEN secret, since GITHUB_TOKEN cannot create repositories.
+# It must be a classic personal access token with the "repo" and "workflow" scopes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: Name of the new repository
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  create:
+    name: Create repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN }}
+      SOURCE: ${{ github.repository }}
+      NAME: ${{ inputs.name }}
+    steps:
+      - name: Create the repository and copy its configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::The REPO_ADMIN_TOKEN secret is not configured."
+            exit 1
+          fi
+          if [[ ! "$NAME" =~ ^[A-Za-z0-9._-]{1,100}$ || "$NAME" == "." || "$NAME" == ".." ]]; then
+            echo "::error::Invalid repository name. Use letters, digits, '.', '-' or '_'."
+            exit 1
+          fi
+
+          src="repos/$SOURCE"
+          owner="${SOURCE%%/*}"
+          dst="repos/$owner/$NAME"
+
+          # Sends the JSON received on stdin.
+          send() { gh api --silent --method "$1" "$2" --input -; }
+
+          # GitHub needs a while to analyze a new repository before accepting some settings.
+          retry() {
+            local body attempt
+            body="$(cat)"
+            for attempt in 1 2 3 4 5 6; do
+              if send "$1" "$2" <<<"$body"; then return 0; fi
+              echo "Attempt $attempt failed for $2. Retrying in 20 seconds."
+              sleep 20
+            done
+            return 1
+          }
+
+          repo="$(gh api "$src")"
+          owner_type="$(jq -r .owner.type <<<"$repo")"
+          private="$(jq -r .private <<<"$repo")"
+          hash="$(gh api "$src/hash-algorithm" --jq .hash_algorithm)"
+
+          echo "::group::Create $owner/$NAME ($hash)"
+          if [[ "$owner_type" == "Organization" ]]; then
+            endpoint="orgs/$owner/repos"
+          else
+            endpoint="user/repos"
+            if [[ "$(gh api user --jq .login)" != "$owner" ]]; then
+              echo "::error::REPO_ADMIN_TOKEN must belong to $owner."
+              exit 1
+            fi
+          fi
+          jq --arg name "$NAME" --arg hash "$hash" '
+            {name: $name, hash_algorithm: $hash, private: .private, auto_init: false}
+            + if .owner.type == "Organization" then {visibility} else {} end
+          ' <<<"$repo" | send POST "$endpoint"
+          echo "::endgroup::"
+
+          # Must happen before creating the rulesets, which would reject these pushes.
+          echo "::group::Copy all branches"
+          gh auth setup-git
+          git clone --bare "https://github.com/$SOURCE.git" source.git
+          git -C source.git push "https://github.com/$owner/$NAME.git" 'refs/heads/*:refs/heads/*'
+          echo "::endgroup::"
+
+          echo "::group::General settings"
+          jq '
+            {description, homepage, has_issues, has_projects, has_wiki, has_discussions,
+             has_pull_requests, pull_request_creation_policy, is_template, default_branch,
+             allow_merge_commit, allow_squash_merge, allow_rebase_merge, allow_auto_merge,
+             allow_update_branch, delete_branch_on_merge, web_commit_signoff_required}
+            + if .allow_merge_commit then {merge_commit_title, merge_commit_message} else {} end
+            + if .allow_squash_merge then {squash_merge_commit_title, squash_merge_commit_message} else {} end
+            + if .owner.type == "Organization" and .private then {allow_forking} else {} end
+            | with_entries(select(.value != null))
+          ' <<<"$repo" | send PATCH "$dst"
+          jq '{names: .topics}' <<<"$repo" | send PUT "$dst/topics"
+
+          labels="$(gh api --paginate "$src/labels" --jq '.[] | {name, color, description}' | jq -s .)"
+          current="$(gh api --paginate "$dst/labels" --jq '.[].name' | jq -R . | jq -s .)"
+          jq -r --argjson labels "$labels" '. - [$labels[].name] | .[] | @uri' <<<"$current" |
+            while read -r label; do gh api --silent --method DELETE "$dst/labels/$label"; done
+          jq -c --argjson current "$current" '.[] | select(.name as $n | $current | index($n) | not)' <<<"$labels" |
+            while read -r label; do send POST "$dst/labels" <<<"$label"; done
+          jq -c --argjson current "$current" '.[] | select(.name as $n | $current | index($n))' <<<"$labels" |
+            while read -r label; do
+              send PATCH "$dst/labels/$(jq -r '.name | @uri' <<<"$label")" <<<"$(jq '{color, description}' <<<"$label")"
+            done
+          echo "::endgroup::"
+
+          echo "::group::GitHub Actions"
+          actions="$(gh api "$src/actions/permissions")"
+          jq '{enabled, allowed_actions, sha_pinning_required} | with_entries(select(.value != null))' \
+            <<<"$actions" | send PUT "$dst/actions/permissions"
+          if [[ "$(jq -r .allowed_actions <<<"$actions")" == "selected" ]]; then
+            gh api "$src/actions/permissions/selected-actions" | send PUT "$dst/actions/permissions/selected-actions"
+          fi
+          # Lets GitHub Actions create and approve pull requests.
+          gh api "$src/actions/permissions/workflow" |
+            jq '{default_workflow_permissions, can_approve_pull_request_reviews: true}' |
+            send PUT "$dst/actions/permissions/workflow"
+          gh api "$src/actions/permissions/artifact-and-log-retention" | jq '{days}' |
+            send PUT "$dst/actions/permissions/artifact-and-log-retention"
+          if [[ "$private" == "false" ]]; then
+            gh api "$src/actions/permissions/fork-pr-contributor-approval" |
+              send PUT "$dst/actions/permissions/fork-pr-contributor-approval"
+          else
+            gh api "$src/actions/permissions/access" | send PUT "$dst/actions/permissions/access"
+          fi
+          echo "::endgroup::"
+
+          echo "::group::Advanced security"
+          # Dependabot alerts: the endpoint answers 204 when enabled and 404 when disabled.
+          if gh api --silent "$src/vulnerability-alerts" 2>/dev/null; then method=PUT; else method=DELETE; fi
+          gh api --silent --method "$method" "$dst/vulnerability-alerts"
+
+          if [[ "$(jq -r '.security_and_analysis.dependabot_security_updates.status' <<<"$repo")" == "enabled" ]]; then
+            method=PUT
+          else
+            method=DELETE
+          fi
+          gh api --silent --method "$method" "$dst/automated-security-fixes"
+
+          # Only send the values that differ: some features cannot be set on every plan.
+          changes="$(jq -n --argjson source "$repo" --argjson target "$(gh api "$dst")" '
+            $source.security_and_analysis // {}
+            | del(.dependabot_security_updates)
+            | with_entries(select(.value.status != $target.security_and_analysis[.key].status))
+            | with_entries(.value |= {status})
+          ')"
+          if [[ "$changes" != "{}" ]]; then
+            jq '{security_and_analysis: .}' <<<"$changes" | send PATCH "$dst"
+          fi
+
+          if [[ "$private" == "false" ]]; then
+            if [[ "$(gh api "$src/private-vulnerability-reporting" --jq .enabled)" == "true" ]]; then method=PUT; else method=DELETE; fi
+            gh api --silent --method "$method" "$dst/private-vulnerability-reporting"
+          fi
+
+          if [[ "$(gh api "$src/immutable-releases" --jq .enabled 2>/dev/null || true)" == "true" ]]; then
+            gh api --silent --method PUT "$dst/immutable-releases"
+          fi
+
+          scanning="$(gh api "$src/code-scanning/default-setup")"
+          if [[ "$(jq -r .state <<<"$scanning")" == "configured" ]]; then
+            jq '
+              {state, query_suite, threat_model, runner_type, runner_label}
+              | with_entries(select(.value != null and .value != ""))
+            ' <<<"$scanning" | retry PATCH "$dst/code-scanning/default-setup"
+          fi
+
+          # Answers 404 when Code Quality is not available for the repository.
+          if quality="$(gh api "$src/code-quality/setup" 2>/dev/null)" &&
+             [[ "$(jq -r .state <<<"$quality")" == "configured" ]]; then
+            jq '
+              {state, languages, runner_type, runner_label, ai_findings_option}
+              | with_entries(select(.value != null and .value != "" and .value != []))
+            ' <<<"$quality" | retry PATCH "$dst/code-quality/setup"
+          fi
+          echo "::endgroup::"
+
+          # Last step, so that the rules do not interfere with the previous ones.
+          echo "::group::Rulesets"
+          for id in $(gh api --paginate "$src/rulesets?includes_parents=false" --jq '.[].id'); do
+            ruleset="$(gh api "$src/rulesets/$id")"
+            echo "Creating ruleset $(jq -r .name <<<"$ruleset")"
+            jq '{name, target, enforcement, conditions, rules, bypass_actors}' <<<"$ruleset" |
+              send POST "$dst/rulesets"
+          done
+          echo "::endgroup::"
+
+          echo "Repository created: https://github.com/$owner/$NAME" >> "$GITHUB_STEP_SUMMARY"

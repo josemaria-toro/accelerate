@@ -241,6 +241,32 @@ Persistent branches must be protected on the remote:
 - `develop`: reject direct pushes and allow only merge commits from `chore`, `feature`, `bug` and `hotfix`.
 - The rules must also prevent the creation of temporary branches from `release/*`.
 
+## Product version
+
+The product version is recalculated **only** when changes are merged into `main`, through a `release` or `hotfix` branch.
+
+While work is being done on `develop`, the product version does not change. This also applies to `chore`, `feature` and `bug` branches, to their merges into `develop` and to the merge of a `hotfix` into `develop`. Do not update the version in artifacts, configuration or documentation as part of that work.
+
+The version in the name of a `release` branch is the target version. It takes effect when the branch is merged into `main`.
+
+### Updating the version on `develop`
+
+The version on `develop` is increased only by the [update-product-version](../.github/workflows/update-product-version.yml) workflow, never by hand. It runs after a pull request from a `release` or `hotfix` branch is merged into `main`, and calculates the version as follows:
+
+| Merged into `main` | Version on `develop` |
+|---|---|
+| `release/vX.Y.Z` | `X.(Y+1).0` |
+| `hotfix` | The version of the hotfix |
+
+The version is never lowered: a file with the same or a higher version is not changed. The workflow updates `Directory.Build.props`, `package.json` and `pyproject.toml` files. It does this as follows:
+
+1. Creates a `chore` branch from `develop`.
+2. Updates the files that hold the product version.
+3. Opens a pull request against `develop`.
+4. Completes the pull request with a merge commit and deletes the branch.
+
+Once the pull request is completed, work on `develop` continues with the new version.
+
 ## Creating a release
 
 Create the `release` branch from `develop`, using a valid SemVer version:
