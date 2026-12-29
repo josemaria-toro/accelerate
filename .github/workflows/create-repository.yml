@@ -1,6 +1,7 @@
 name: Create repository from template
 
 # Creates a copy of this repository: branches, settings, security and rulesets.
+# The new repository is not a template and does not keep this workflow.
 # The configuration is read from this repository at run time, so it is not duplicated here.
 #
 # Requires the REPO_ADMIN_TOKEN secret, since GITHUB_TOKEN cannot create repositories.
@@ -83,18 +84,32 @@ jobs:
           echo "::group::Copy all branches"
           gh auth setup-git
           git clone --bare "https://github.com/$SOURCE.git" source.git
+
+          # The new repository must not keep this workflow: remove it from every branch that has it.
+          workflow=".github/workflows/create-repository.yml"
+          git -C source.git config user.name "github-actions[bot]"
+          git -C source.git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for branch in $(git -C source.git for-each-ref --format='%(refname:short)' refs/heads); do
+            git -C source.git cat-file -e "$branch:$workflow" 2>/dev/null || continue
+            git -C source.git worktree add --quiet ../work "$branch"
+            git -C work rm --quiet "$workflow"
+            git -C work commit --quiet --message "chore: remove the repository creation workflow"
+            git -C source.git worktree remove ../work
+          done
+
           git -C source.git push "https://github.com/$owner/$NAME.git" 'refs/heads/*:refs/heads/*'
           echo "::endgroup::"
 
           echo "::group::General settings"
           jq '
             {description, homepage, has_issues, has_projects, has_wiki, has_discussions,
-             has_pull_requests, pull_request_creation_policy, is_template, default_branch,
+             has_pull_requests, pull_request_creation_policy, default_branch,
              allow_merge_commit, allow_squash_merge, allow_rebase_merge, allow_auto_merge,
              allow_update_branch, delete_branch_on_merge, web_commit_signoff_required}
             + if .allow_merge_commit then {merge_commit_title, merge_commit_message} else {} end
             + if .allow_squash_merge then {squash_merge_commit_title, squash_merge_commit_message} else {} end
             + if .owner.type == "Organization" and .private then {allow_forking} else {} end
+            + {is_template: false}
             | with_entries(select(.value != null))
           ' <<<"$repo" | send PATCH "$dst"
           jq '{names: .topics}' <<<"$repo" | send PUT "$dst/topics"
@@ -192,4 +207,10 @@ jobs:
           done
           echo "::endgroup::"
 
-          echo "Repository created: https://github.com/$owner/$NAME" >> "$GITHUB_STEP_SUMMARY"
+          # Malware alerts have no REST API: they can only be enabled on the web.
+          {
+            echo "Repository created: https://github.com/$owner/$NAME"
+            echo
+            echo "**Manual step:** enable *Malware alerts*, under *Dependabot alerts*, in" \
+              "https://github.com/$owner/$NAME/settings/security_analysis"
+          } >> "$GITHUB_STEP_SUMMARY"
