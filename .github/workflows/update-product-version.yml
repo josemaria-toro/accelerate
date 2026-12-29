@@ -29,11 +29,14 @@ jobs:
       HEAD_REF: ${{ github.head_ref }}
       MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
     steps:
+      # actions/checkout initializes a SHA-1 repository, which cannot fetch this SHA-256 one.
+      # git clone detects the hash algorithm of the remote.
       - name: Check out develop
-        uses: actions/checkout@v5
-        with:
-          ref: develop
-          fetch-depth: 0
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git clone --branch develop "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
 
       - name: Calculate the version
         id: version
