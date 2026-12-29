@@ -155,7 +155,7 @@ Before creating a new specification:
 4. If there is an active specification, stop the process and report its name and current phase.
 5. Only start a new specification when none is active.
 
-A specification is considered active from the start of the Exploration phase until the Validation phase is finished and the product version is updated.
+A specification is considered active from the start of the Exploration phase until the Validation phase is finished.
 
 Do not create, rename or archive concurrent changes to circumvent this rule.
 
@@ -262,11 +262,9 @@ The agent must:
 Once Validation is finished:
 
 1. Confirm that all acceptance criteria are met.
-2. Update the product version according to SemVer.
-3. Keep the version consistent across artifacts, configuration, documentation and releases.
-4. Archive or synchronize the OpenSpec change according to the repository's workflow.
+2. Archive or synchronize the OpenSpec change according to the repository's workflow.
 
-Do not update the version before Validation is finished.
+Finishing a specification does not change the product version. The version is recalculated only with merges into `main`, as described in the "Product version" section of [branching.md](branching.md).
 
 ## Confirmation to change phase
 
@@ -301,7 +299,7 @@ For a functional specification:
 9. Implement and verify the tasks.
 10. Request confirmation before moving to Validation.
 11. Validate the acceptance criteria.
-12. Request confirmation to close Validation and update the version.
+12. Request confirmation to close Validation.
 
 During the work, use the OpenSpec commands to query the status, validate artifacts and show instructions:
 
@@ -325,6 +323,6 @@ Before finalizing a specification, check that:
 - The tasks are verifiable and follow a logical order.
 - The implementation matches the approved scope.
 - The validation has sufficient evidence.
-- The version was updated only after Validation.
+- The product version was not changed by the specification work.
 - No other specification was started during the work.
 - The latest version of OpenSpec was confirmed to be in use before the specification was started.
