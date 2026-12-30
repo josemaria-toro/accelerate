@@ -10,4 +10,8 @@
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Messaging\message.v1.schema.json" LogicalName="Zetatech.Accelerate.Messaging.message.v1.schema.json" />
+  </ItemGroup>
+
 </Project>
