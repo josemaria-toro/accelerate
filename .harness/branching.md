@@ -251,7 +251,7 @@ The version in the name of a `release` branch is the target version. It takes ef
 
 ### Updating the version on `develop`
 
-The version on `develop` is increased only by the [update-product-version](../.github/workflows/update-product-version.yml) workflow, never by hand. It runs after a pull request from a `release` or `hotfix` branch is merged into `main`, and calculates the version as follows:
+The version on `develop` is increased only by the [update-product-version](../.github/workflows/update-product-version.yml) workflow, never by hand (except for the major change described in "Version number and compatibility"). It runs after a pull request from a `release` or `hotfix` branch is merged into `main`, and calculates the version as follows:
 
 | Merged into `main` | Version on `develop` |
 |---|---|
@@ -266,6 +266,30 @@ The version is never lowered: a file with the same or a higher version is not ch
 4. Completes the pull request with a merge commit and deletes the branch.
 
 Once the pull request is completed, work on `develop` continues with the new version.
+
+## Version number and compatibility
+
+In products that support a .NET LTS version, the major number of the product version is the major number of that .NET version. For example, a product that supports .NET 10 starts at `10.0.0`.
+
+- Public contracts must not be broken within the same major version. This includes removing or renaming public members, changing their signatures or behavior, and adding members that existing implementers are forced to implement.
+- What has to be replaced is marked with `[Obsolete]`, stating its alternative, and keeps working.
+- Obsolete members can be removed, and breaking changes introduced, only when the product moves to the next .NET LTS version and its new major version.
+- That move is the only case in which the major number is changed by hand, on `develop`, as part of the migration.
+
+## NuGet package version
+
+Products that generate NuGet packages must generate them after each merge into `develop` or `main`, with the following version:
+
+| Merge into | Package version | Example |
+|---|---|---|
+| `develop` | Pre-release `<major>.<minor>.<revision>-<yymmddhhmmss>` | `1.0.0-261230143005` |
+| `main` | Release `<major>.<minor>.<revision>` | `1.0.0` |
+
+- **Pre-release:** the number is the product version held in the files on `develop`; the suffix is the date of the merge commit in UTC.
+- **Release from `release/vX.Y.Z`:** the version is `X.Y.Z`, taken from the branch name.
+- **Release from `hotfix`:** the version tag of the merge commit or, if it does not exist yet, the latest version tag with the revision (`PATCH`) incremented.
+
+The package version is passed to the build. Calculating it does not modify any file, so it does not change the product version described in "Product version".
 
 ## Creating a release
 

@@ -8,7 +8,7 @@ All content, including this guide, documentation, source code and comments, must
 
 Versions of .NET and C# that are part of a Long-Term Support (LTS) release with active support must always be used. Before creating a project or updating dependencies, check that the selected SDK and runtime are still within their support period.
 
-Products developed with C# must be versioned using Semantic Versioning (SemVer) in accordance with the SemVer 2.0.0 specification. Publishable artifacts and releases must use the `MAJOR.MINOR.PATCH` format, with prerelease and build labels only when necessary and following the SemVer rules.
+Products developed with C# must be versioned using Semantic Versioning (SemVer) in accordance with the SemVer 2.0.0 specification. Publishable artifacts and releases must use the `MAJOR.MINOR.PATCH` format, with prerelease and build labels only when necessary and following the SemVer rules. The version of NuGet packages is defined in the "NuGet package version" section of [branching.md](branching.md).
 
 ## Architecture
 
@@ -510,7 +510,7 @@ All projects must produce strong-named assemblies. Centralize the signing config
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(StrongNameKeyFile)' == ''">
-    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)&lt;Manufacturer&gt;.&lt;Product&gt;.snk</AssemblyOriginatorKeyFile>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)&lt;SolutionName&gt;.snk</AssemblyOriginatorKeyFile>
     <PublicSign>true</PublicSign>
   </PropertyGroup>
 
@@ -526,7 +526,7 @@ The signing configuration must meet these rules:
 
 - CI must supply the private key path through the `StrongNameKeyFile` property. CI builds must fail when the property is not defined or points to a file that does not exist.
 - `CI` is defined by GitHub Actions and GitLab CI, and `TF_BUILD` by Azure Pipelines. Any other CI system must pass `-p:ContinuousIntegrationBuild=true`.
-- Local builds must use public signing (`PublicSign`) with `<Manufacturer>.<Product>.snk`, stored in the repository. This file must contain only the public key.
+- Local builds must use public signing (`PublicSign`) with `<SolutionName>.snk`, a key file with the same name as the solution, stored in the repository. This file must contain only the public key.
 - Publicly signed assemblies must not be published or deployed. Only assemblies signed with the private key in CI can be distributed.
 - The private key must be retrieved from approved secure storage during the CI run, written outside the repository directory and deleted when the run finishes.
 - The key must not be printed in logs or retained in artifacts or caches.

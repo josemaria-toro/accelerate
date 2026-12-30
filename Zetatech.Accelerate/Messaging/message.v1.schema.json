@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:zetatech:accelerate:messaging:message:1.0.0",
+  "title": "Message",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "type", "schemaVersion", "publishedAt", "traceId", "spanId", "content"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "type": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "publishedAt": { "type": "string", "format": "date-time" },
+    "traceId": { "type": "string", "pattern": "^([0-9a-f]{32})?$" },
+    "spanId": { "type": "string", "pattern": "^([0-9a-f]{16})?$" },
+    "content": { "type": "object" }
+  }
+}
