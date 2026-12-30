@@ -1,6 +1,6 @@
 # Phase
 
-- **Phase:** Design
+- **Phase:** Implementation
 - **Date:** 2026-12-30
-- **Status:** design and tasks written; awaiting the user's review
-- **Latest user decision:** close Exploration and move to Design; publishing returns only the message identifier.
+- **Status:** completed; all tasks done, awaiting confirmation to move to Validation
+- **Latest user decision:** approve the design and move to Implementation.
