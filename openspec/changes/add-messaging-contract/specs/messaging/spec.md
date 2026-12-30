@@ -40,7 +40,7 @@ The trace and span identifiers SHALL identify the operation that published the m
 - **THEN** the message has empty trace and span identifiers
 
 ### Requirement: Subscribers process the messages of a queue
-Each subscriber SHALL be specific to one queue. While subscribed, it MUST receive and process the messages of that queue, and no others.
+Each subscriber SHALL be specific to one queue and MUST let the consumer start and end its subscription. While subscribed, it MUST receive and process the messages of that queue, and no others.
 
 #### Scenario: Message available
 - **WHEN** a queue with an active subscription receives a message

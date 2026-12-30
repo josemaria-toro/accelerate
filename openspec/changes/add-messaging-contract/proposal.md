@@ -46,6 +46,7 @@ Decisions taken by the user:
 3. The trace values identify the publishing operation and are empty when there is none.
 4. Each publication names its queue; each subscriber is specific to one existing queue.
 5. Subscribers take no handler: receiving and processing are part of each implementation.
+6. The subscriber interface is not generic and has no processing method: it only starts and ends the subscription.
 
 Pending decisions: none.
 
