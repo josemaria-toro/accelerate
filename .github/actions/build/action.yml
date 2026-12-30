@@ -35,13 +35,13 @@ runs:
         base64 --decode <<<"$STRONG_NAME_KEY" > "$RUNNER_TEMP/signing.snk"
         echo "StrongNameKeyFile=$RUNNER_TEMP/signing.snk" >> "$GITHUB_ENV"
 
-    # MSBuild reads the environment variables "StrongNameKeyFile" and "Version" as properties.
+    # MSBuild reads the environment variables "StrongNameKeyFile" and "PackageBuildVersion" as properties.
     - name: Set the package version
       if: inputs.version != ''
       shell: bash
       env:
         PACKAGE_VERSION: ${{ inputs.version }}
-      run: echo "Version=$PACKAGE_VERSION" >> "$GITHUB_ENV"
+      run: echo "PackageBuildVersion=$PACKAGE_VERSION" >> "$GITHUB_ENV"
 
     - name: Restore the dependencies
       shell: bash
