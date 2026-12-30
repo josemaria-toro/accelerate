@@ -2,7 +2,7 @@
   <PropertyGroup>
     <Company>Zetatech</Company>
     <Product>Accelerate</Product>
-    <Version>10.0.0</Version>
+    <Version>10.1.0</Version>
     <!-- CI sets the version of the package. See docs/versioning.md. -->
     <Version Condition="'$(PackageBuildVersion)' != ''">$(PackageBuildVersion)</Version>
     <TargetFramework>net10.0</TargetFramework>
