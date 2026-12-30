@@ -85,3 +85,14 @@ Implementations MUST NOT write the content of messages to logs, traces or metric
 #### Scenario: Processing fails
 - **WHEN** an implementation records a processing failure
 - **THEN** the record does not include the content of the message
+
+### Requirement: Messages follow a versioned contract
+An implementation SHALL validate each message against its JSON Schema contract before publishing and before processing it. A message MUST declare the type and schema version of its content.
+
+#### Scenario: Invalid publication
+- **WHEN** a consumer publishes content that does not satisfy its contract
+- **THEN** the publication fails and no message is added
+
+#### Scenario: Invalid or unknown message received
+- **WHEN** a subscriber receives an invalid message or an unknown schema version
+- **THEN** it does not process it, and rejects it or sends it to dead-letter without discarding it silently
