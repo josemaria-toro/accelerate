@@ -24,7 +24,7 @@ public interface IMessagePublisher
     /// The name of the queue.
     /// </param>
     /// <param name="content">
-    /// The content of the message.
+    /// The content of the message. It must serialize to a JSON object.
     /// </param>
     /// <param name="cancellationToken">
     /// The token to cancel the operation.

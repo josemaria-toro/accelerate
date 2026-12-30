@@ -6,6 +6,9 @@ namespace Zetatech.Accelerate.Messaging;
 /// <remarks>
 /// Its serialized form follows the <c>message.v1.schema.json</c> contract, embedded in this assembly,
 /// which also declares the type and schema version of the content.
+/// The content must serialize to a JSON object, so strings, numbers and collections are not valid content.
+/// Validation must enforce the <c>format</c> keywords of the contract, which JSON Schema Draft 2020-12 does not
+/// assert by default.
 /// The content must not carry secrets or unnecessary personal data.
 /// </remarks>
 /// <typeparam name="TContent">
