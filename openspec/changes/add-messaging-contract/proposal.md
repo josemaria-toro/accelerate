@@ -8,7 +8,7 @@ The platform libraries and projects need a shared contract to publish messages t
 
 - Add a generic message type to the `Zetatech.Accelerate.Messaging` namespace with a unique identifier, publication date, trace identifier, span identifier and content.
 - Add an interface to publish messages to the queue named in each publication.
-- Add an interface for subscribers, each specific to one queue, to process its messages.
+- Add an interface for subscribers, each specific to one queue, that receive and process its messages themselves, with no handler.
 
 ## Capabilities
 
@@ -42,9 +42,10 @@ Assumptions:
 Decisions taken by the user:
 
 1. The publisher assigns every message value except the content.
-2. A handler that completes acknowledges the message; one that fails does not.
+2. A message is acknowledged when its processing completes, and is not when it fails.
 3. The trace values identify the publishing operation and are empty when there is none.
 4. Each publication names its queue; each subscriber is specific to one existing queue.
+5. Subscribers take no handler: receiving and processing are part of each implementation.
 
 Pending decisions: none.
 
@@ -52,7 +53,7 @@ To resolve in Design: how the message contract is identified and versioned (JSON
 
 Risks:
 
-- A message can be delivered more than once: handlers must tolerate duplicates.
+- A message can be delivered more than once: subscribers must tolerate duplicates.
 - Content can hold sensitive data: it must not reach logs, traces or metrics.
 
 ## Impact

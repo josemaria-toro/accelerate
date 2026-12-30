@@ -40,33 +40,33 @@ The trace and span identifiers SHALL identify the operation that published the m
 - **THEN** the message has empty trace and span identifiers
 
 ### Requirement: Subscribers process the messages of a queue
-Each subscriber SHALL be specific to one queue. A subscription MUST pass the messages of that queue, and no others, to its handler until the subscription ends.
+Each subscriber SHALL be specific to one queue. While subscribed, it MUST receive and process the messages of that queue, and no others.
 
 #### Scenario: Message available
 - **WHEN** a queue with an active subscription receives a message
-- **THEN** the handler receives the message
+- **THEN** the subscriber receives and processes the message
 
 #### Scenario: Message in another queue
 - **WHEN** a message is added to a different queue
-- **THEN** the handler does not receive it
+- **THEN** the subscriber does not receive it
 
 #### Scenario: Subscription ended
 - **WHEN** a message is published after the subscription has ended
-- **THEN** the handler does not receive it and the message is not lost
+- **THEN** the subscriber does not receive it and the message is not lost
 
-### Requirement: The handler outcome acknowledges the message
-A message MUST be removed from the queue only after its handler completes. Each implementation SHALL define and document what happens to a message whose handler fails.
+### Requirement: The processing outcome acknowledges the message
+A message MUST be removed from the queue only after its processing completes. Each implementation SHALL define and document what happens to a message whose processing fails.
 
-#### Scenario: Handler completes
-- **WHEN** the handler completes successfully
+#### Scenario: Processing completes
+- **WHEN** the processing of a message completes successfully
 - **THEN** the message is removed from the queue
 
-#### Scenario: Handler fails
-- **WHEN** the handler fails
+#### Scenario: Processing fails to complete
+- **WHEN** the processing of a message fails
 - **THEN** the message is not discarded silently and follows the documented outcome
 
 ### Requirement: Messages can be delivered more than once
-An implementation SHALL deliver each message at least once. A redelivered message MUST keep its identifier so that handlers can detect duplicates.
+An implementation SHALL deliver each message at least once. A redelivered message MUST keep its identifier so that subscribers can detect duplicates.
 
 #### Scenario: Redelivery
 - **WHEN** a message is delivered again
