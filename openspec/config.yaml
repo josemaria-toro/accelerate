@@ -4,28 +4,66 @@ context: |
   Language: English
   All artifacts must be written in English.
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
-  Product: repository template; product, architecture and technologies are not defined yet.
-  Constraints: follow the guides referenced in AGENTS.md (.harness/).
+
+  Product: core, the foundation of all the engineering platform libraries.
+  Manufacturer: Zetatech. Product name: Accelerate. Solution: Zetatech.Accelerate.sln,
+  with a single library, Zetatech.Accelerate (no projects per layer; see docs/exceptions.md).
+  Distribution: NuGet package Zetatech.Accelerate. Merges into develop generate
+  <major>.<minor>.<revision>-<yymmddhhmmss> (UTC); merges into main generate
+  <major>.<minor>.<revision> (docs/versioning.md).
+  Users: the developers of the other platform libraries and projects.
+  Scope: it holds all the contracts and interfaces on which they are built.
+
+  Architecture:
+  - core must not depend on other platform libraries; they depend on core.
+  - The major version is the supported .NET version (10). Public contracts are
+    not broken within a major version; replaced members are marked [Obsolete].
+  - SOLID. Contracts do not depend on infrastructure
+    or delivery frameworks.
+  Technologies: C# on a .NET LTS release with active support.
+
+  Constraints:
+  - Public contracts are consumed by other libraries and projects. Versioning
+    follows SemVer 2.0.0.
+  - Every project produces strong-named assemblies.
+  - No secrets or personal data in messages, logs, traces or metrics.
+  - Follow the guides referenced in AGENTS.md (.harness/), mainly csharp.md,
+    openspec.md and branching.md. A rule is only skipped through an explicit,
+    documented exception.
+
+  Workflow (.harness/openspec.md):
+  - Only one change may be active at a time.
+  - Phases: Exploration, Design, Implementation, Validation. Move to the next
+    one only with explicit user confirmation, and record it in the change's phase.md.
+
+rules:
+  proposal:
+    - Define the functional scope, what is out of scope and verifiable acceptance criteria.
+    - Identify the libraries and projects affected by each contract change.
+    - Do not propose breaking changes within a major version; they wait for the move to the next .NET LTS.
+    - Record assumptions, risks and pending decisions.
+  specs:
+    - Specify the observable behavior of each contract, including normal, boundary and error scenarios.
+    - State what implementers must guarantee and what consumers can rely on.
+  design:
+    - Describe the public interfaces and types, their dependencies and why they belong in core.
+    - Explain how existing consumers and implementers stay compatible and what is marked [Obsolete].
+    - Define message contracts with JSON Schema Draft 2020-12, with a stable identifier, an explicit version and compatibility rules.
+    - Cover security, error handling, observability and testing.
+  tasks:
+    - Keep tasks ordered and independently verifiable.
+    - Include xUnit tests, with contract and architecture tests where applicable, keeping at least 80% line coverage.
+    - Include the documentation updates in the same change.
+    - Do not include product version changes; the version is only recalculated on merges into main.
+
+operations:
+  apply:
+    guidance:
+      - Start only after the user has explicitly confirmed the move to the Implementation phase.
+      - Implement only the approved scope and ask before changing approved requirements.
+      - Do not move to Validation while there are pending tasks or failed checks.
+  archive:
+    guidance:
+      - Archive only after the user has explicitly confirmed that Validation is closed, with evidence for each acceptance criterion.
+
 skillsScope: project
-
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
-
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing

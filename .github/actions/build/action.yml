@@ -1,0 +1,100 @@
+name: Build and verify
+description: Scans, restores, builds, tests and checks the solution, generates the SBOM and optionally packs it.
+
+inputs:
+  strong-name-key:
+    description: Private strong name key file encoded in Base64.
+    required: true
+  version:
+    description: Package version. When it is set, the NuGet package is generated in "packages/".
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # The scan runs first: it only needs the sources.
+    - name: Run the static analysis and secret detection
+      shell: bash
+      run: |
+        set -euo pipefail
+        pipx install semgrep==1.190.0
+        python3 .github/scripts/run_semgrep.py results/semgrep.json
+
+    - name: Retrieve the signing key
+      shell: bash
+      env:
+        STRONG_NAME_KEY: ${{ inputs.strong-name-key }}
+      run: |
+        set -euo pipefail
+        if [[ -z "$STRONG_NAME_KEY" ]]; then
+          echo "::error::The STRONG_NAME_KEY secret is not defined."
+          exit 1
+        fi
+        umask 077
+        base64 --decode <<<"$STRONG_NAME_KEY" > "$RUNNER_TEMP/signing.snk"
+        echo "StrongNameKeyFile=$RUNNER_TEMP/signing.snk" >> "$GITHUB_ENV"
+
+    # MSBuild reads the environment variables "StrongNameKeyFile" and "Version" as properties.
+    - name: Set the package version
+      if: inputs.version != ''
+      shell: bash
+      env:
+        PACKAGE_VERSION: ${{ inputs.version }}
+      run: echo "Version=$PACKAGE_VERSION" >> "$GITHUB_ENV"
+
+    - name: Restore the dependencies
+      shell: bash
+      run: dotnet restore Zetatech.Accelerate.sln
+
+    - name: Build
+      shell: bash
+      run: dotnet build Zetatech.Accelerate.sln --configuration Release --no-restore
+
+    - name: Run the unit tests
+      shell: bash
+      run: >-
+        dotnet test Zetatech.Accelerate.sln --configuration Release --no-build
+        --logger trx --collect "XPlat Code Coverage;Format=lcov" --results-directory test-results
+
+    - name: Check the coverage
+      shell: bash
+      run: python3 .github/scripts/check_coverage.py test-results 80
+
+    - name: Check the dependencies and vulnerabilities
+      shell: bash
+      run: python3 .github/scripts/check_dependencies.py Zetatech.Accelerate.sln
+
+    - name: Generate the SBOM
+      shell: bash
+      run: |
+        set -euo pipefail
+        dotnet tool install CycloneDX --version 6.3.2 --tool-path "$RUNNER_TEMP/tools"
+        version="$(dotnet msbuild Zetatech.Accelerate/Zetatech.Accelerate.csproj -getProperty:Version)"
+        "$RUNNER_TEMP/tools/dotnet-CycloneDX" Zetatech.Accelerate/Zetatech.Accelerate.csproj \
+          --disable-package-restore --exclude-dev --set-type Library \
+          --set-name Zetatech.Accelerate --set-version "$version" \
+          --output results --filename Zetatech.Accelerate.cdx.json --output-format Json
+
+    - name: Pack
+      if: inputs.version != ''
+      shell: bash
+      run: >-
+        dotnet pack Zetatech.Accelerate/Zetatech.Accelerate.csproj --configuration Release --no-build
+        --output packages -p:RepositoryUrl="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+
+    - name: Delete the signing key
+      if: always()
+      shell: bash
+      run: rm -f "$RUNNER_TEMP/signing.snk"
+
+    # The package, its SBOM and the analysis results are kept together.
+    - name: Keep the artifacts and results
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: build-${{ inputs.version || github.sha }}
+        path: |
+          packages/
+          results/
+          test-results/
