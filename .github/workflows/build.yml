@@ -1,0 +1,47 @@
+name: 'Build on Pull Request'
+
+# Verifies every new or updated pull request.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clean the workspace
+        shell: bash
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -delete
+
+      # actions/checkout initializes a SHA-1 repository, which cannot fetch this SHA-256 one.
+      # git clone detects the hash algorithm of the remote.
+      - name: Check out the code
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git clone "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          # GITHUB_REF is the result of merging the pull request.
+          git fetch origin "$GITHUB_REF"
+          git checkout --detach "$GITHUB_SHA"
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build and verify
+        uses: ./.github/actions/build
+        with:
+          strong-name-key: ${{ secrets.STRONG_NAME_KEY }}

@@ -1,0 +1,39 @@
+<Project>
+  <PropertyGroup>
+    <Company>Zetatech</Company>
+    <Product>Accelerate</Product>
+    <Version>10.0.0</Version>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- SourceLink in the .NET SDK rejects the SHA-256 commit hashes of this repository. -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <SignAssembly>true</SignAssembly>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' or '$(TF_BUILD)' == 'True'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(ContinuousIntegrationBuild)' == 'true'">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(StrongNameKeyFile)' != ''">
+    <AssemblyOriginatorKeyFile>$(StrongNameKeyFile)</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(StrongNameKeyFile)' == ''">
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)Zetatech.Accelerate.snk</AssemblyOriginatorKeyFile>
+    <PublicSign>true</PublicSign>
+  </PropertyGroup>
+
+  <Target Name="ValidateStrongNameKey"
+          BeforeTargets="CoreCompile"
+          Condition="'$(ContinuousIntegrationBuild)' == 'true' and !Exists('$(StrongNameKeyFile)')">
+    <Error Text="CI builds require StrongNameKeyFile to point to an existing private signing key." />
+  </Target>
+</Project>

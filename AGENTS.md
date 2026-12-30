@@ -1,5 +1,15 @@
 # Instructions for AI agents
 
+## Project
+
+`core` is the foundation of all the engineering platform libraries. It holds all the contracts and interfaces on which the rest of the libraries and projects are built.
+
+- Define here every contract and interface shared by the platform libraries and projects.
+- Do not add dependencies on other platform libraries: they depend on `core`, never the other way around.
+- Treat every public contract as a dependency of other libraries and projects: assess the impact of a change on them. Do not break them within the same major version: mark what has to be replaced as `[Obsolete]`.
+- The solution is `Zetatech.Accelerate.sln` (manufacturer `Zetatech`, product `Accelerate`). It contains a single library, `Zetatech.Accelerate`, without projects per layer (see [docs/exceptions.md](docs/exceptions.md)).
+- The product generates the NuGet package `Zetatech.Accelerate`. Its versions are defined in [docs/versioning.md](docs/versioning.md).
+
 ## Mandatory rules
 
 Read and follow the AI agent guide before doing any work:

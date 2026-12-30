@@ -1,0 +1,76 @@
+name: 'Publish release packages'
+
+# Publishes a release package after a release or hotfix branch is merged into main.
+# See docs/versioning.md.
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: main-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish the package
+    if: >-
+      github.event.pull_request.merged &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.head_ref, 'release/v') || startsWith(github.head_ref, 'hotfix/'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clean the workspace
+        shell: bash
+        run: find "$GITHUB_WORKSPACE" -mindepth 1 -delete
+
+      # actions/checkout initializes a SHA-1 repository, which cannot fetch this SHA-256 one.
+      # git clone detects the hash algorithm of the remote.
+      - name: Check out the code
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git clone "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git checkout --detach "$MERGE_SHA"
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Calculate the version
+        id: version
+        shell: bash
+        env:
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          version="$(.github/scripts/package_version.sh main "$MERGE_SHA" "$HEAD_REF")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Package version: $version" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build, verify and pack
+        uses: ./.github/actions/build
+        with:
+          strong-name-key: ${{ secrets.STRONG_NAME_KEY }}
+          version: ${{ steps.version.outputs.version }}
+
+      - name: Publish the package to GitHub Packages
+        shell: bash
+        env:
+          NUGET_TOKEN: ${{ github.token }}
+        run: >-
+          dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_TOKEN"
+          --source "https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json"
