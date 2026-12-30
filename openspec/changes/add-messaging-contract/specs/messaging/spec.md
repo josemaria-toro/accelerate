@@ -14,7 +14,11 @@ A message SHALL have a unique identifier, a publication date, a trace identifier
 - **THEN** it has the identifier, publication date, trace identifier, span identifier and content it was published with
 
 ### Requirement: Publishing assigns the message values
-Publishing content to a queue SHALL create a message with a new identifier and the current date.
+Publishing content SHALL add to the queue named in the publication a message with a new identifier and the current date.
+
+#### Scenario: Publish to a queue
+- **WHEN** a publisher publishes content naming a queue
+- **THEN** the message is added to that queue only
 
 #### Scenario: Publish the same content twice
 - **WHEN** a publisher publishes the same content twice
@@ -36,11 +40,15 @@ The trace and span identifiers SHALL identify the operation that published the m
 - **THEN** the message has empty trace and span identifiers
 
 ### Requirement: Subscribers process the messages of a queue
-A subscription SHALL pass each message of its queue to the handler of the subscriber until the subscription ends.
+Each subscriber SHALL be specific to one queue. A subscription MUST pass the messages of that queue, and no others, to its handler until the subscription ends.
 
 #### Scenario: Message available
 - **WHEN** a queue with an active subscription receives a message
 - **THEN** the handler receives the message
+
+#### Scenario: Message in another queue
+- **WHEN** a message is added to a different queue
+- **THEN** the handler does not receive it
 
 #### Scenario: Subscription ended
 - **WHEN** a message is published after the subscription has ended
