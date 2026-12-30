@@ -28,7 +28,7 @@ public sealed class Message<TContent> where TContent : class
 
 public interface IMessagePublisher
 {
-    Task<Message<TContent>> PublishAsync<TContent>(string queue, TContent content, CancellationToken cancellationToken = default) where TContent : class;
+    Task<Guid> PublishAsync<TContent>(string queue, TContent content, CancellationToken cancellationToken = default) where TContent : class;
 }
 
 public interface IMessageSubscriber
@@ -42,7 +42,7 @@ public interface IMessageSubscriber
 They belong in `core` because publishing and processing libraries and projects share them. They depend only on the base class library.
 
 - **Read-only message:** `init` over `set`, so a received message cannot be altered.
-- **Publishing returns the message**, so the caller learns its identifier.
+- **Publishing returns only the message identifier**, by user decision.
 - **Values assigned by the publisher:** `Id` is a UUIDv7, `PublishedAt` is in UTC, and `TraceId` and `SpanId` are the lowercase hexadecimal W3C values of the current activity, or empty without one.
 - **No handler, processing method or generic subscriber**, by user decision. The compiler therefore does not tie a subscriber to a content type: each implementation documents its queue and content type.
 - **Tokens** cancel the call, not an established subscription; `UnsubscribeAsync` ends it.
